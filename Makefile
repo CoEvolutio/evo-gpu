@@ -24,17 +24,24 @@ DRIVER_KO := $(BUILD_DIR)/driver/evo_gpu_drv.ko
 RUNTIME_OBJ := $(BUILD_DIR)/runtime/evo.o
 RUNTIME_LIB := $(BUILD_DIR)/runtime/libevo.a
 
-KERNEL_OBJ := $(BUILD_DIR)/kernels/vecadd.o
-KERNEL_BIN := $(BUILD_DIR)/kernels/vecadd.bin
+KERNEL_NAMES := vecadd elemul saxpy matmul2x2 vecadd_grid relu
+KERNEL_OBJS := $(addprefix $(BUILD_DIR)/kernels/,$(addsuffix .o,$(KERNEL_NAMES)))
+KERNEL_BINS := $(addprefix $(BUILD_DIR)/kernels/,$(addsuffix .bin,$(KERNEL_NAMES)))
 
 SAMPLE_INFO := $(BUILD_DIR)/samples/info_test
 SAMPLE_MMAP := $(BUILD_DIR)/samples/mmap_test
 SAMPLE_MEMCPY := $(BUILD_DIR)/samples/memcpy_test
 SAMPLE_LAUNCH := $(BUILD_DIR)/samples/launch_test
 SAMPLE_VECADD := $(BUILD_DIR)/samples/vecadd_test
+SAMPLE_ELEMUL := $(BUILD_DIR)/samples/elemul_test
+SAMPLE_SAXPY := $(BUILD_DIR)/samples/saxpy_test
+SAMPLE_MATMUL2X2 := $(BUILD_DIR)/samples/matmul2x2_test
+SAMPLE_VECADD_GRID := $(BUILD_DIR)/samples/vecadd_grid_test
+SAMPLE_RELU := $(BUILD_DIR)/samples/relu_test
 
 .PHONY: all driver runtime kernels samples clean distclean driver-clean clean-source
-.PHONY: load-driver unload-driver run-info run-mmap run-memcpy run-launch run-vecadd
+.PHONY: load-driver unload-driver run-info run-mmap run-memcpy run-launch
+.PHONY: run-vecadd run-elemul run-saxpy run-matmul2x2 run-vecadd-grid run-relu run-kernels
 
 all: driver runtime kernels samples
 
@@ -60,16 +67,18 @@ $(RUNTIME_OBJ): $(RUNTIME_DIR)/evo.c $(RUNTIME_DIR)/evo.h $(INCLUDE_DIR)/evo_gpu
 $(RUNTIME_LIB): $(RUNTIME_OBJ)
 	$(AR) rcs $@ $^
 
-kernels: $(KERNEL_BIN)
+kernels: $(KERNEL_BINS)
 
-$(KERNEL_OBJ): $(KERNEL_DIR)/vecadd.S
+$(BUILD_DIR)/kernels/%.o: $(KERNEL_DIR)/%.S
 	@mkdir -p $(dir $@)
 	$(KERNEL_CC) $(KERNEL_CFLAGS) $< -o $@
 
-$(KERNEL_BIN): $(KERNEL_OBJ)
+$(BUILD_DIR)/kernels/%.bin: $(BUILD_DIR)/kernels/%.o
 	$(OBJCOPY) -O binary -j .text $< $@
 
-samples: $(SAMPLE_INFO) $(SAMPLE_MMAP) $(SAMPLE_MEMCPY) $(SAMPLE_LAUNCH) $(SAMPLE_VECADD)
+samples: $(SAMPLE_INFO) $(SAMPLE_MMAP) $(SAMPLE_MEMCPY) $(SAMPLE_LAUNCH) \
+         $(SAMPLE_VECADD) $(SAMPLE_ELEMUL) $(SAMPLE_SAXPY) $(SAMPLE_MATMUL2X2) \
+         $(SAMPLE_VECADD_GRID) $(SAMPLE_RELU)
 
 $(SAMPLE_INFO): $(SAMPLES_DIR)/info_test.c $(INCLUDE_DIR)/evo_gpu_uapi.h
 	@mkdir -p $(dir $@)
@@ -91,6 +100,26 @@ $(SAMPLE_VECADD): $(SAMPLES_DIR)/vecadd_test.c $(RUNTIME_LIB) $(KERNEL_DIR)/veca
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(RUNTIME_LIB) -o $@
 
+$(SAMPLE_ELEMUL): $(SAMPLES_DIR)/elemul_test.c $(RUNTIME_LIB) $(KERNEL_DIR)/elemul.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(RUNTIME_LIB) -o $@
+
+$(SAMPLE_SAXPY): $(SAMPLES_DIR)/saxpy_test.c $(RUNTIME_LIB) $(KERNEL_DIR)/saxpy.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(RUNTIME_LIB) -o $@
+
+$(SAMPLE_MATMUL2X2): $(SAMPLES_DIR)/matmul2x2_test.c $(RUNTIME_LIB) $(KERNEL_DIR)/matmul2x2.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(RUNTIME_LIB) -o $@
+
+$(SAMPLE_VECADD_GRID): $(SAMPLES_DIR)/vecadd_grid_test.c $(RUNTIME_LIB) $(KERNEL_DIR)/vecadd_grid.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(RUNTIME_LIB) -o $@
+
+$(SAMPLE_RELU): $(SAMPLES_DIR)/relu_test.c $(RUNTIME_LIB) $(KERNEL_DIR)/relu.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(RUNTIME_LIB) -o $@
+
 run-info: $(SAMPLE_INFO)
 	$(SAMPLE_INFO)
 
@@ -103,8 +132,25 @@ run-memcpy: $(SAMPLE_MEMCPY)
 run-launch: $(SAMPLE_LAUNCH)
 	$(SAMPLE_LAUNCH)
 
-run-vecadd: $(SAMPLE_VECADD) $(KERNEL_BIN)
+run-vecadd: $(SAMPLE_VECADD) $(BUILD_DIR)/kernels/vecadd.bin
 	cd $(BUILD_DIR)/samples && ./vecadd_test
+
+run-elemul: $(SAMPLE_ELEMUL) $(BUILD_DIR)/kernels/elemul.bin
+	cd $(BUILD_DIR)/samples && ./elemul_test
+
+run-saxpy: $(SAMPLE_SAXPY) $(BUILD_DIR)/kernels/saxpy.bin
+	cd $(BUILD_DIR)/samples && ./saxpy_test
+
+run-matmul2x2: $(SAMPLE_MATMUL2X2) $(BUILD_DIR)/kernels/matmul2x2.bin
+	cd $(BUILD_DIR)/samples && ./matmul2x2_test
+
+run-vecadd-grid: $(SAMPLE_VECADD_GRID) $(BUILD_DIR)/kernels/vecadd_grid.bin
+	cd $(BUILD_DIR)/samples && ./vecadd_grid_test
+
+run-relu: $(SAMPLE_RELU) $(BUILD_DIR)/kernels/relu.bin
+	cd $(BUILD_DIR)/samples && ./relu_test
+
+run-kernels: run-vecadd run-elemul run-saxpy run-matmul2x2 run-vecadd-grid run-relu
 
 driver-clean:
 	$(MAKE) -C $(KDIR) M=$(DRIVER_DIR) clean
@@ -112,6 +158,9 @@ driver-clean:
 clean-source: driver-clean
 	rm -f $(SAMPLES_DIR)/info_test $(SAMPLES_DIR)/mmap_test
 	rm -f $(SAMPLES_DIR)/memcpy_test $(SAMPLES_DIR)/launch_test $(SAMPLES_DIR)/vecadd_test
+	rm -f $(SAMPLES_DIR)/elemul_test $(SAMPLES_DIR)/saxpy_test
+	rm -f $(SAMPLES_DIR)/matmul2x2_test $(SAMPLES_DIR)/vecadd_grid_test
+	rm -f $(SAMPLES_DIR)/relu_test
 
 clean: clean-source
 	rm -rf $(BUILD_DIR)

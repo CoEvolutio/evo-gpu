@@ -13,7 +13,7 @@ include/   用户态和内核态共享的 UAPI
 driver/    guest Linux PCI 字符设备驱动，生成 evo_gpu_drv.ko
 runtime/   用户态类 CUDA API，生成 libevo.a
 kernels/   当前设备解释器可执行的 RV32 kernel
-samples/   info/mmap/memcpy/launch/vecadd 测试程序
+samples/   info/mmap/memcpy/launch/kernel 测试程序
 docs/      设备 ABI、kernel ABI 和 runtime API 说明
 ```
 
@@ -42,7 +42,7 @@ make run-info
 make run-mmap
 make run-memcpy
 make run-launch
-make run-vecadd
+make run-kernels
 ```
 
 如果要直接运行 sample，可以进入当前 guest 对应的 build 目录：
@@ -70,7 +70,7 @@ EvoGPU 的目标不是一次性复刻完整 CUDA，而是沿着“可运行、�
 - [x] runtime 基础通道：`open + ioctl + mmap`。
 - [x] 设备内存基础操作：`evoMalloc`、H2D、D2H。
 - [x] kernel launch：把 kernel 地址、参数地址、grid/block 写给驱动。
-- [x] 最小 kernel demo：`vecadd`。
+- [x] 最小 kernel demo：`vecadd`、`elemul`、`saxpy`、`matmul2x2`、`vecadd_grid`、`relu`。
 
 ### 1. Driver 层：把设备能力暴露稳定
 
@@ -90,8 +90,8 @@ EvoGPU 的目标不是一次性复刻完整 CUDA，而是沿着“可运行、�
 
 ### 3. Kernel ABI：让 kernel 更像 GPU kernel
 
-- [ ] 明确内置寄存器约定：`threadIdx`、`blockIdx`、`blockDim`、`gridDim` 如何映射到寄存器/CSR。
-- [ ] 支持 `n` 边界判断所需的分支和比较指令，避免 kernel 只能假设 `n == blockDim.x`。
+- [x] 明确内置 CSR 约定：`threadIdx`、`blockIdx`、`blockDim`、`gridDim` 如何被 kernel 读取。
+- [x] 支持 `n` 边界判断所需的基础分支指令，避免 kernel 只能假设 `n == blockDim.x`。
 - [ ] 设计参数块 ABI：标量、指针、维度、对齐规则都写入文档。
 - [ ] 支持 shared memory 的地址空间和访问接口。
 - [ ] 为常用 kernel 写 ABI 测试：空 kernel、越界 kernel、多 block kernel、参数读取 kernel。
@@ -99,7 +99,7 @@ EvoGPU 的目标不是一次性复刻完整 CUDA，而是沿着“可运行、�
 ### 4. 编程模型：先降低手写 kernel 的成本
 
 - [ ] 第一阶段：保留 RV32 汇编 kernel，提供清晰模板、寄存器约定和参数块模板。
-- [ ] 第二阶段：整理 kernel 宏库，封装常见模式：读取 `threadIdx`、加载参数、边界判断、H2D/D2H 测试。
+- [ ] 第二阶段：整理 kernel 宏库，封装常见模式：读取内置 CSR、加载参数、边界判断、H2D/D2H 测试。
 - [ ] 第三阶段：为 CNN 所需算子写固定模板：elementwise、matmul、conv2d、pooling、softmax。
 - [ ] 第四阶段：写一个极小 kernel 生成器，可以用 Python 或 C 宏生成重复性的 RV32 指令。
 - [ ] MLIR 暂时不进入主线。等 CNN demo 跑通、kernel ABI 稳定后，再考虑把 MLIR 作为自动化编译入口。
@@ -107,7 +107,11 @@ EvoGPU 的目标不是一次性复刻完整 CUDA，而是沿着“可运行、�
 ### 5. 算子库：先补 CNN 需要的最小集合
 
 - [ ] `vector_add`：验证基础 launch、H2D、D2H。
-- [ ] `relu` / `sigmoid`：验证 elementwise kernel。
+- [x] `vecadd_grid`：验证 `threadIdx/blockIdx/blockDim` 和 `n` 边界判断。
+- [x] `elemul` / `saxpy`：验证 FP32 multiply 和 multiply-add。
+- [x] `matmul2x2`：验证展开版矩阵乘。
+- [x] `relu`：验证 FP32 符号判断和 elementwise kernel。
+- [ ] `sigmoid`：验证更复杂的 elementwise kernel。
 - [ ] `matmul`：先做 naive 版本，再考虑 tiling/shared memory。
 - [ ] `conv2d`：第一版可以 im2col + matmul，后续再做 direct conv。
 - [ ] `maxpool2d` / `avgpool2d`：验证 reduction 和边界处理。

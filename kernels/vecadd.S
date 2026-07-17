@@ -8,13 +8,17 @@
  *   args + 0  = A 数组 VRAM 地址
  *   args + 4  = B 数组 VRAM 地址
  *   args + 8  = C 数组 VRAM 地址
- *   args + 12 = n，目前第一版由 block_dim_x 控制，kernel 内不检查 n
+ *   args + 12 = n
  */
+#include "evo_kernel_abi.h"
+
     .section .text
     .globl _start
 _start:
-    csrrs x5, mhartid, x0      /* x5 = mhartid */
-    andi  x5, x5, 0x1f         /* x5 = lane/thread id */
+    csrrs x5, EVO_CSR_THREAD_ID_X, x0  /* x5 = threadIdx.x */
+    lw    x20, 12(x10)         /* x20 = args->n */
+    bgeu  x5, x20, .Ldone      /* if threadIdx.x >= n, skip */
+
     slli  x6, x5, 2            /* x6 = tid * sizeof(float) */
 
     lw    x11, 0(x10)          /* x11 = args->a */
@@ -30,4 +34,5 @@ _start:
     fadd.s f3, f1, f2          /* f3 = A[tid] + B[tid] */
     fsw   f3, 0(x13)           /* C[tid] = f3 */
 
+.Ldone:
     ebreak
